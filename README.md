@@ -143,6 +143,15 @@ HailingFrequencies::Http.get_json("https://mastodon.social/users/bob", client: c
 | `POST /fedi/actors/:id/inbox`, `POST /fedi/inbox` | the inboxes |
 | `GET /fedi/items/:id`, `/fedi/items/:id/activity` | a post and its activity |
 
+Every endpoint carries its [apipie](https://github.com/Apipie/apipie-rails) description (why it is
+public, its parameters, the fields of the answer, the errors), with the paths under
+`mount_path`. A host that publishes apipie documentation adds the engine's controllers to
+`api_controllers_matcher`:
+
+```ruby
+config.api_controllers_matcher << "#{HailingFrequencies::Engine.root}/app/controllers/**/*.rb"
+```
+
 ## Development
 
 ```sh

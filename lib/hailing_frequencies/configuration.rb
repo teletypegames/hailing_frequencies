@@ -61,6 +61,9 @@ module HailingFrequencies
     # Whether +domain+ is one of #domains.
     def domain?(domain) = domains.key?(domain.to_s.downcase)
 
+    # +path+ under #mount_path, as the engine's routes answer it.
+    def path(path) = "#{mount_path}#{path}"
+
     # The URL of +path+ under #mount_path on +domain+.
     def url(domain, path) = "#{base_url(domain)}#{mount_path}#{path}"
 

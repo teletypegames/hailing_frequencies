@@ -19,5 +19,6 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["lib/**/*", "app/**/*", "config/**/*", "db/**/*", "README.md", "LICENSE"]
 
+  spec.add_dependency "apipie-rails", ">= 1.4"
   spec.add_dependency "rails", ">= 7.1"
 end

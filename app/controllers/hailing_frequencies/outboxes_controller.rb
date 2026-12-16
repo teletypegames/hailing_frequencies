@@ -3,9 +3,28 @@
 module HailingFrequencies
   # The outbox of an actor: its public posts, newest first, in pages.
   class OutboxesController < ApplicationController
+    resource_description do
+      resource_id "hf_outboxes"
+      short "Fediverse outboxes"
+    end
+
     # How many activities a page holds.
     PAGE_SIZE = 20
 
+    api :GET, HailingFrequencies.config.path("/actors/:id/outbox"), "The posts of an actor"
+    desc "Public: the public posts of an actor, newest first, #{PAGE_SIZE} a page."
+    param :id, :number, required: true, desc: "Actor id"
+    param :page, :number, required: false, desc: "Page from 1; without it the collection"
+    returns code: 200, desc: "OrderedCollection, or with page an OrderedCollectionPage (application/activity+json)" do
+      property :id, String, desc: "Its address"
+      property :type, String, desc: "OrderedCollection or OrderedCollectionPage"
+      property :totalItems, Integer, desc: "How many posts (the collection)"
+      property :first, String, desc: "The first page (the collection)"
+      property :partOf, String, desc: "The collection (a page)"
+      property :orderedItems, Array, desc: "Create and Announce activities, newest first (a page)"
+      property :next, String, desc: "The next page, when there is one (a page)"
+    end
+    error code: 404, desc: "No live, enabled actor of this engine with this id"
     # <tt>GET <mount>/actors/:id/outbox</tt>: the collection; with
     # <tt>?page=N</tt> its N-th page.
     def show

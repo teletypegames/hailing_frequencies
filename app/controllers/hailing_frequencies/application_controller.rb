@@ -21,5 +21,15 @@ module HailingFrequencies
       actor = Actor.active.served_here.find_by(id: params[:id]) or return head(:not_found) && nil
       actor
     end
+
+    # The public or unlisted post of the +id+ parameter whose actor is
+    # reachable and that the engine serves (no address of its own); renders 404
+    # (and returns +nil+) for none.
+    def find_item
+      item = Item.find_by(id: params[:id], uri: nil)
+      return head(:not_found) && nil if item.nil? || !item.actor.reachable? || item.visibility == "direct" || item.visibility == "followers"
+
+      item
+    end
   end
 end
