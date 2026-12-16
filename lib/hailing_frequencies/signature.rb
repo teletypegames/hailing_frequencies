@@ -5,6 +5,7 @@ require "digest"
 require "openssl"
 require "time"
 require "uri"
+require_relative "constants"
 
 module HailingFrequencies
   # HTTP Signatures the way the fediverse uses them

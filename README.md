@@ -96,6 +96,22 @@ It carries the author (address, `user@domain`, name, page, icon), the safe HTML 
 attachments and visibility. A `Delete` by its author sets `deleted_at` and calls `on_delete`; the
 app hides one with `hidden_at`.
 
+### Signatures and requests on their own
+
+`HailingFrequencies::Signature` (signing and checking draft-cavage HTTP Signatures) and
+`HailingFrequencies::Http` (signed GETs and POSTs, WebFinger, public addresses only) work without
+the engine: `require "hailing_frequencies/signature"` or `"hailing_frequencies/http"` loads
+nothing else. Every `Http` call takes a `client:`, an `Http::Client` with the `User-Agent`, the
+timeout, whether private hosts may be reached and the check of a private address; without one it
+is `Http::Client.default`, from the configuration. A signer is anything with `key_id` and
+`private_key_pem`.
+
+```ruby
+client = HailingFrequencies::Http::Client.new(user_agent: "MyEngine/1.0", timeout: 10, allow_private_hosts: false,
+                                              private_address: HailingFrequencies::Http.method(:private_address?))
+HailingFrequencies::Http.get_json("https://mastodon.social/users/bob", client: client)
+```
+
 ## Endpoints
 
 | | |

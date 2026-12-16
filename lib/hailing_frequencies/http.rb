@@ -6,16 +6,33 @@ require "json"
 require "net/http"
 require "resolv"
 require "uri"
+require_relative "constants"
+require_relative "signature"
 
 module HailingFrequencies
   # The requests the engine makes to other servers: signed GETs of actors
   # and posts, signed POSTs to inboxes and WebFinger lookups. Only public
   # http(s) addresses are reached (Configuration#allow_private_hosts lifts
   # that), within Configuration#timeout. A signer is anything with +key_id+
-  # and +private_key_pem+ (a HailingFrequencies::Actor).
+  # and +private_key_pem+ (a HailingFrequencies::Actor). Every call takes a
+  # +client+ (Client.default unless given), so another engine can make the
+  # same requests with its own settings.
   module Http
     # An answer: the HTTP +status+, the +body+ text and, for JSON, the parsed +json+.
     Response = ::Data.define(:status, :body, :json)
+
+    # How requests are made: the +User-Agent+ (+user_agent+), the open and
+    # read +timeout+ in seconds, whether private addresses may be reached
+    # (+allow_private_hosts+) and +private_address+, a callable that tells
+    # whether an IP address String is not public.
+    Client = ::Data.define(:user_agent, :timeout, :allow_private_hosts, :private_address) do
+      # The Client of HailingFrequencies.config, with Http.private_address?.
+      def self.default
+        config = HailingFrequencies.config
+        new(user_agent: config.user_agent, timeout: config.timeout, allow_private_hosts: config.allow_private_hosts,
+            private_address: Http.method(:private_address?))
+      end
+    end
 
     # Raised when an address is not public, or a request fails or answers garbage.
     class Failed < HailingFrequencies::Error; end
@@ -30,8 +47,8 @@ module HailingFrequencies
     # unsigned with +nil+). Returns the parsed Hash. Raises Failed for a
     # non-public address, a status other than 2xx or a body that is not a
     # JSON object.
-    def get_json(url, signer: nil)
-      response = request(:get, url, signer: signer, accept: ACCEPT_TYPES.join(", "))
+    def get_json(url, signer: nil, client: Client.default)
+      response = request(:get, url, signer: signer, accept: ACCEPT_TYPES.join(", "), client: client)
       raise Failed, "GET #{url}: HTTP #{response.status}" unless response.status.between?(200, 299)
       raise Failed, "GET #{url}: not a JSON object" unless response.json.is_a?(Hash)
 
@@ -41,14 +58,14 @@ module HailingFrequencies
     # Posts the activity +body+ (a JSON String) to the inbox +url+, signed by
     # +signer+. Returns the Response. Raises Failed for a non-public address
     # or a network error.
-    def post(url, body, signer:) = request(:post, url, signer: signer, body: body, accept: CONTENT_TYPE)
+    def post(url, body, signer:, client: Client.default) = request(:post, url, signer: signer, body: body, accept: CONTENT_TYPE, client: client)
 
     # Looks up the handle <tt>user@domain</tt> by WebFinger. Returns the
     # address of its ActivityPub actor. Raises Failed when there is none.
-    def webfinger(user, domain)
+    def webfinger(user, domain, client: Client.default)
       resource = "acct:#{user}@#{domain}"
       url = "https://#{domain}/.well-known/webfinger?resource=#{ERB::Util.url_encode(resource)}"
-      response = request(:get, url, signer: nil, accept: "application/jrd+json, application/json")
+      response = request(:get, url, signer: nil, accept: "application/jrd+json, application/json", client: client)
       raise Failed, "WebFinger #{resource}: HTTP #{response.status}" unless response.status == 200 && response.json.is_a?(Hash)
 
       link = Array(response.json["links"]).find { |entry| entry["rel"] == "self" && ACCEPT_TYPES.any? { |type| entry["type"].to_s.start_with?(type) } }
@@ -56,14 +73,14 @@ module HailingFrequencies
     end
 
     # Whether +url+ is an http(s) address whose host resolves only to public
-    # addresses.
-    def public_url?(url)
+    # addresses (any when the +client+ allows private hosts).
+    def public_url?(url, client: Client.default)
       uri = URI.parse(url.to_s)
       return false unless uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
-      return true if HailingFrequencies.config.allow_private_hosts
+      return true if client.allow_private_hosts
 
       addresses = Resolv.getaddresses(uri.host)
-      addresses.any? && addresses.none? { |address| private_address?(address) }
+      addresses.any? && addresses.none? { |address| client.private_address.call(address) }
     rescue URI::InvalidURIError, IPAddr::InvalidAddressError
       false
     end
@@ -79,18 +96,18 @@ module HailingFrequencies
 
     # Sends one request and returns its Response. Raises Failed for a
     # non-public address or a network error.
-    def request(method, url, signer:, accept:, body: nil)
-      raise Failed, "#{url} is not a public address" unless public_url?(url)
+    def request(method, url, signer:, accept:, body: nil, client: Client.default)
+      raise Failed, "#{url} is not a public address" unless public_url?(url, client: client)
 
       uri = URI.parse(url)
       request = method == :post ? Net::HTTP::Post.new(uri) : Net::HTTP::Get.new(uri)
       request["Accept"] = accept
-      request["User-Agent"] = HailingFrequencies.config.user_agent
+      request["User-Agent"] = client.user_agent
       sign(request, method, url, body, signer)
       request.body = body if body
       answer = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
-                                                   open_timeout: HailingFrequencies.config.timeout,
-                                                   read_timeout: HailingFrequencies.config.timeout) { |http| http.request(request) }
+                                                   open_timeout: client.timeout,
+                                                   read_timeout: client.timeout) { |http| http.request(request) }
       Response.new(status: answer.code.to_i, body: answer.body.to_s, json: parse(answer.body))
     rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, SystemCallError, OpenSSL::SSL::SSLError, IOError => e
       raise Failed, "#{method.to_s.upcase} #{url}: #{e.class}: #{e.message}"
