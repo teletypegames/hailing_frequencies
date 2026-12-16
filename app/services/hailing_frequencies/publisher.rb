@@ -30,7 +30,7 @@ module HailingFrequencies
       mentioned = resolve(mentions, actor)
       item = actor.items.create!(key: key.to_s, content: content, object_type: object_type, name: name, summary: summary,
                                  url: url, in_reply_to: in_reply_to, visibility: visibility.to_s, published_at: published_at,
-                                 recipients: mentioned.map(&:uri), attachments: attachments,
+                                 recipients: mentioned.map(&:uri), attachments: attachments, delivered: deliver,
                                  tags: mention_tags(mentioned) + hashtag_tags(hashtags))
       fan_out(item, extra: [ author_of(in_reply_to) ]) if deliver
       item

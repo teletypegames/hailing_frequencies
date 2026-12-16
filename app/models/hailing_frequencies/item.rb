@@ -12,6 +12,9 @@ module HailingFrequencies
   # [recipients]  the addresses of the mentioned or addressed actors
   # [tags]        Hashes of the +tag+ documents: hashtags and mentions
   # [attachments] Hashes with +url+, +media_type+ and +name+ (the alt text)
+  # [delivered]   +false+ for a post kept in the outbox only
+  # [uri]         an address the app chose (see HailingFrequencies::Actor):
+  #               the app serves the post there, the engine's path answers 404
   class Item < ApplicationRecord
     # The visibilities of a post.
     VISIBILITIES = %w[public unlisted followers direct].freeze
@@ -23,19 +26,31 @@ module HailingFrequencies
     validates :key, presence: true, uniqueness: { scope: :actor_id }
     validates :visibility, inclusion: { in: VISIBILITIES }
     validates :published_at, presence: true
+    validates :uri, uniqueness: true, allow_nil: true
+
+    before_validation { self[:uri] = self[:uri].presence }
 
     scope :live, -> { where(deleted_at: nil) }
     scope :listed, -> { live.where(visibility: %w[public unlisted]) }
 
-    # The live post whose address is +uri+, or +nil+.
+    # The post whose address (its own one or the engine's, or the address of
+    # its activity) is +uri+, or +nil+.
     def self.at_uri(uri)
-      HailingFrequencies.config.local_domain(uri) or return nil
-      id = uri.to_s.sub(/[#?].*\z/, "")[%r{/items/(\d+)(?:/activity)?\z}, 1]
-      id && find_by(id: id.to_i)
+      address = uri.to_s.sub(/[#?].*\z/, "")
+      return nil if address.empty?
+
+      own = find_by(uri: [ address, address.delete_suffix("/activity") ].uniq) and return own
+      HailingFrequencies.config.local_domain(address) or return nil
+      id = address[%r{/items/(\d+)(?:/activity)?\z}, 1]
+      id && where(uri: nil).find_by(id: id.to_i)
     end
 
-    # The address of the post.
-    def uri = HailingFrequencies.config.url(actor.domain, "/items/#{id}")
+    # The address of the post: its own +uri+, else the one under the
+    # engine's mount path.
+    def uri = super.presence || HailingFrequencies.config.url(actor.domain, "/items/#{id}")
+
+    # Whether the app serves it at an address of its own (+uri+ is set).
+    def own_address? = self[:uri].present?
 
     # The address of the activity that carries it.
     def activity_uri = "#{uri}/activity"

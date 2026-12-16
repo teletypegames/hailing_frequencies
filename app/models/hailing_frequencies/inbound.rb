@@ -6,16 +6,19 @@ module HailingFrequencies
   #
   # [kind]        +reply+ (to a post of the actor, +item+ then), +group+ (a
   #               post to a group actor), +direct+ (a message to the actor
-  #               only) or +mention+
+  #               only), +mention+, or +feed+ (a post of an account the
+  #               actor follows, kept by the app itself)
   # [object_uri]  the post's address; +url+ its page
   # [author_*]    who wrote it: address, <tt>user@domain</tt>, name, page, icon
   # [content]     its HTML made safe (Content.safe); +text+ the plain text
   # [visibility]  +public+, +unlisted+, +followers+ or +direct+
+  # [key]         the app's own name for the post, to find it by (optional)
+  # [data]        what the app read from the post besides the fields above
   #
   # Its author deleting it sets +deleted_at+; the app hides it with +hidden_at+.
   class Inbound < ApplicationRecord
     # The kinds of inbound post.
-    KINDS = %w[reply group direct mention].freeze
+    KINDS = %w[reply group direct mention feed].freeze
 
     belongs_to :actor
     belongs_to :item, optional: true

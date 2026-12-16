@@ -10,7 +10,7 @@ module HailingFrequencies
     # <tt>POST <mount>/actors/:id/inbox</tt>, <tt>POST <mount>/inbox</tt>: 202
     # when taken, else the status of InboxProcessor#receive.
     def create
-      return head(:not_found) if params[:id] && !Actor.active.exists?(id: params[:id])
+      return head(:not_found) if params[:id] && !Actor.active.served_here.exists?(id: params[:id])
       return head(:payload_too_large) if request.content_length.to_i > MAX_BODY
 
       body = request.raw_post.to_s

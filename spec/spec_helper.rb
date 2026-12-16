@@ -7,8 +7,7 @@ require "rspec/rails"
 require "webmock/rspec"
 
 ActiveRecord::Migration.suppress_messages do
-  load File.expand_path("../db/migrate/20261216090000_create_hailing_frequencies_tables.rb", __dir__)
-  CreateHailingFrequenciesTables.new.migrate(:up)
+  ActiveRecord::MigrationContext.new(File.expand_path("../db/migrate", __dir__)).migrations.each { |migration| migration.migrate(:up) }
 end
 
 Dir[File.join(__dir__, "support", "*.rb")].each { |file| require file }

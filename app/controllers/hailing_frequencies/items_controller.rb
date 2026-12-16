@@ -25,7 +25,7 @@ module HailingFrequencies
     private
 
     def find_item
-      item = Item.find_by(id: params[:id])
+      item = Item.find_by(id: params[:id], uri: nil)
       return head(:not_found) && nil if item.nil? || !item.actor.reachable? || item.visibility == "direct" || item.visibility == "followers"
 
       item

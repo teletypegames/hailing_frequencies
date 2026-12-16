@@ -10,6 +10,12 @@ module HailingFrequencies
   # its posts and what reached it. The app ties it to its own record with
   # +owner_ref+ (any unique String, e.g. <tt>account:12</tt>).
   #
+  # An actor whose +uri+ is set has an address the app chose (one it had
+  # before it moved here, or one under its own routes): the app serves its
+  # documents and its WebFinger there, and the engine's own paths answer 404
+  # for it; everything else (followers, posts, deliveries, the inbox) works
+  # as for any other actor.
+  #
   # An actor that is not +enabled+ answers 404 and refuses new followers;
   # #retire takes it off for good (+deleted_at+) and tells its followers.
   class Actor < ApplicationRecord
@@ -32,13 +38,15 @@ module HailingFrequencies
     validates :handle, format: { with: HANDLE }, uniqueness: { scope: :domain }
     validates :actor_type, inclusion: { in: TYPES }
     validates :owner_ref, uniqueness: true, allow_nil: true
+    validates :uri, uniqueness: true, allow_nil: true
     validate :domain_is_configured
 
-    before_validation { self.handle = handle.to_s.downcase.strip.presence; self.domain = domain.to_s.downcase.strip.presence }
+    before_validation { self.handle = handle.to_s.downcase.strip.presence; self.domain = domain.to_s.downcase.strip.presence; self[:uri] = self[:uri].presence }
     before_validation :generate_keys, on: :create
 
     scope :live, -> { where(deleted_at: nil) }
     scope :active, -> { live.where(enabled: true) }
+    scope :served_here, -> { where(uri: nil) }
 
     # The attributes an admin screen may filter and sort by (Ransack).
     def self.ransackable_attributes(_auth = nil) = %w[id domain handle actor_type owner_ref enabled created_at]
@@ -49,15 +57,24 @@ module HailingFrequencies
     # The actor of <tt>@handle@domain</tt> that is live, or +nil+.
     def self.at(handle, domain) = live.find_by(handle: handle.to_s.downcase, domain: domain.to_s.downcase)
 
-    # The live actor whose address is +uri+, or +nil+.
+    # The live actor whose address is +uri+ (its own one or the engine's),
+    # or +nil+.
     def self.at_uri(uri)
-      domain = HailingFrequencies.config.local_domain(uri) or return nil
-      id = uri.to_s.sub(/[#?].*\z/, "")[%r{/actors/(\d+)\z}, 1]
-      id && live.find_by(id: id.to_i, domain: domain)
+      address = uri.to_s.sub(/[#?].*\z/, "")
+      return nil if address.empty?
+
+      own = live.find_by(uri: address) and return own
+      domain = HailingFrequencies.config.local_domain(address) or return nil
+      id = address[%r{/actors/(\d+)\z}, 1]
+      id && live.served_here.find_by(id: id.to_i, domain: domain)
     end
 
-    # The address of the actor.
-    def uri = path_url("/actors/#{id}")
+    # The address of the actor: its own +uri+, else the one under the
+    # engine's mount path.
+    def uri = super.presence || path_url("/actors/#{id}")
+
+    # Whether the app serves it at an address of its own (+uri+ is set).
+    def own_address? = self[:uri].present?
 
     # The address of its public key.
     def key_id = "#{uri}#main-key"

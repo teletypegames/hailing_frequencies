@@ -18,7 +18,7 @@ module HailingFrequencies
     # The live, enabled actor of the +id+ parameter; renders 404 (and returns
     # +nil+) for none.
     def find_actor
-      actor = Actor.active.find_by(id: params[:id]) or return head(:not_found) && nil
+      actor = Actor.active.served_here.find_by(id: params[:id]) or return head(:not_found) && nil
       actor
     end
   end

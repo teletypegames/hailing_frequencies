@@ -96,6 +96,26 @@ It carries the author (address, `user@domain`, name, page, icon), the safe HTML 
 attachments and visibility. A `Delete` by its author sets `deleted_at` and calls `on_delete`; the
 app hides one with `hidden_at`.
 
+An app may keep inbound posts of its own kind (`feed`): it fills them itself and stores what it
+needs in `key` (a name) and `data` (JSON).
+
+### Actors and posts at the app's own address
+
+An actor or a post with a `uri` lives at that address instead of under the engine's paths: the app
+serves its documents and its inbox there, `Actor.at_uri` and `Item.at_uri` find it by that address,
+the engine's own paths and inboxes answer 404 for it, and WebFinger leaves it to
+`webfinger_fallback`. Followers, reactions, deliveries and inbound posts are kept for it as for any
+other actor, and the delivery job signs with its address (`<uri>#main-key`):
+
+```ruby
+actor = HailingFrequencies::Actor.create!(domain: "example.org", handle: "catalog", uri: "https://example.org/ap/actors/1")
+```
+
+Every try of a delivery sends the notification `deliver.hailing_frequencies` (payload `delivery:`),
+and the delivery keeps the activity's `activity_type`, `activity_uri` and the answer's
+`http_status`, so an app can log its own deliveries. A post written with `deliver: false` is marked
+`delivered: false`.
+
 ### Signatures and requests on their own
 
 `HailingFrequencies::Signature` (signing and checking draft-cavage HTTP Signatures) and

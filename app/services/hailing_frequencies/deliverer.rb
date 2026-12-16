@@ -11,8 +11,10 @@ module HailingFrequencies
     # once). Returns the deliveries.
     def deliver(actor, activity, inboxes)
       body = JSON.generate(activity)
+      named = activity.to_h.transform_keys(&:to_s)
       inboxes.compact.uniq.reject { |inbox| inbox.blank? || HailingFrequencies.blocked?(inbox) || local?(inbox) }.map do |inbox|
-        Delivery.create!(actor: actor, inbox: inbox, body: body).tap { |delivery| DeliveryJob.perform_later(delivery.id) }
+        Delivery.create!(actor: actor, inbox: inbox, body: body, activity_type: named["type"].to_s[0, 64].presence,
+                         activity_uri: named["id"].to_s[0, 512].presence).tap { |delivery| DeliveryJob.perform_later(delivery.id) }
       end
     end
 

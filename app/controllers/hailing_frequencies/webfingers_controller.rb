@@ -4,7 +4,8 @@ module HailingFrequencies
   # WebFinger: how a fediverse server finds the actor of <tt>@handle@domain</tt>.
   class WebfingersController < ApplicationController
     # <tt>GET /.well-known/webfinger?resource=acct:handle@domain</tt> (or the
-    # actor's address): its JRD; else Configuration#webfinger_fallback; else 404.
+    # actor's address): its JRD; else Configuration#webfinger_fallback (also for
+    # an actor with an address of its own: the app answers for it); else 404.
     def show
       actor = lookup(params[:resource].to_s)
       document = actor ? Documents.webfinger(actor) : HailingFrequencies.config.webfinger_fallback&.call(params[:resource].to_s, request.host)
@@ -17,12 +18,12 @@ module HailingFrequencies
     private
 
     def lookup(resource)
-      return Actor.at_uri(resource)&.then { |actor| actor.enabled ? actor : nil } if resource.match?(%r{\Ahttps?://}i)
+      return Actor.at_uri(resource)&.then { |actor| actor.enabled && !actor.own_address? ? actor : nil } if resource.match?(%r{\Ahttps?://}i)
 
       handle, domain = resource.delete_prefix("acct:").delete_prefix("@").split("@", 2)
       return nil if handle.blank? || domain.blank?
 
-      Actor.active.find_by(handle: handle.downcase, domain: domain.downcase)
+      Actor.active.served_here.find_by(handle: handle.downcase, domain: domain.downcase)
     end
   end
 end
